@@ -1,0 +1,23 @@
+# Compilados de NetBeans / Ant
+build/
+dist/
+
+# Configuracion local de NetBeans (rutas y preferencias de cada equipo)
+nbproject/private/
+
+# Comprobantes generados por el programa (contienen datos de clientes reales)
+src/pdf/
+*.pdf
+!docs/**/*.pdf
+
+# Respaldos y volcados de la base de datos
+respaldo_*.sql
+*.dump
+
+# Sistema operativo / editores
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+.idea/
+.vscode/
