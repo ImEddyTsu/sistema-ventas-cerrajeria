@@ -1,0 +1,110 @@
+# Integracion continua con GitHub Actions
+#
+# Hace lo mismo que azure-pipelines.yml:
+#   1. Levanta MariaDB con docker compose (la misma base que en desarrollo).
+#   2. Compila con Maven y corre las pruebas unitarias y de integracion.
+#   3. Muestra un resumen de las pruebas y la cobertura en la pagina de la ejecucion.
+#   4. Publica el paquete listo para instalar en la cerrajeria (.jar,
+#      config.properties y scripts SQL) y los reportes.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar y probar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v6
+
+      - name: Instalar JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Levantar MariaDB (docker compose)
+        run: docker compose up -d --wait --wait-timeout 180
+
+      - name: Compilar y correr pruebas unitarias y de integracion
+        run: mvn -B -ntp verify -Pintegracion
+
+      - name: Resumen de pruebas y cobertura
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          claves = ("tests", "failures", "errors", "skipped")
+          total = dict.fromkeys(claves, 0)
+          filas = []
+          for archivo in sorted(glob.glob("target/*-reports/TEST-*.xml")):
+              suite = ET.parse(archivo).getroot()
+              n = {k: int(suite.get(k, 0)) for k in claves}
+              for k in claves:
+                  total[k] += n[k]
+              estado = "✅" if n["failures"] + n["errors"] == 0 else "❌"
+              tipo = "Integración" if "failsafe" in archivo else "Unitaria"
+              filas.append(f"| {estado} | {suite.get('name').split('.')[-1]} | {tipo} | {n['tests']} |")
+
+          print("## Pruebas")
+          print()
+          print(f"**{total['tests']} pruebas**: {total['failures'] + total['errors']} con error, {total['skipped']} omitidas.")
+          print()
+          print("| | Clase | Tipo | Pruebas |")
+          print("|---|---|---|---|")
+          print("\n".join(filas))
+
+          jacoco = "target/site/jacoco/jacoco.xml"
+          if os.path.exists(jacoco):
+              for c in ET.parse(jacoco).getroot().findall("counter"):
+                  if c.get("type") == "LINE":
+                      cubiertas, faltan = int(c.get("covered")), int(c.get("missed"))
+                      print()
+                      print(f"**Cobertura de líneas (paquete Modelo):** {100 * cubiertas / (cubiertas + faltan):.1f} %")
+          EOF
+
+      - name: Bitacora de MariaDB (solo si algo fallo)
+        if: failure()
+        run: docker compose logs db
+
+      - name: Apagar MariaDB
+        if: always()
+        run: docker compose down -v
+
+      - name: Armar paquete de instalacion
+        run: |
+          mkdir -p instalador/sql
+          cp target/sistema-ventas-cerrajeria.jar config.properties instalador/
+          cp sql/*.sql instalador/sql/
+
+      - name: Publicar paquete de instalacion
+        uses: actions/upload-artifact@v6
+        with:
+          name: instalador-cerrajeria
+          path: instalador/
+
+      - name: Publicar reportes de pruebas y cobertura
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: reportes
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+            target/site/jacoco/
+          if-no-files-found: ignore

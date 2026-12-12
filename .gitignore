@@ -2,6 +2,13 @@
 build/
 dist/
 
+# Compilados de Maven
+target/
+nbactions.xml
+
+# Variables locales de docker compose (contrasenas)
+.env
+
 # Configuracion local de NetBeans (rutas y preferencias de cada equipo)
 nbproject/private/
 

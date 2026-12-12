@@ -1,0 +1,39 @@
+# Base de datos MariaDB para desarrollo y pruebas, con la estructura del
+# sistema y los datos de ejemplo ya cargados (sql/).
+#
+#   docker compose up -d       levantarla
+#   docker compose down        detenerla (los datos se conservan)
+#   docker compose down -v     detenerla y borrar los datos
+#
+# Escucha en el puerto 3307 para no chocar con el MySQL de XAMPP (3306).
+# Para usarla desde el programa, en config.properties:
+#   db.url=jdbc:mysql://localhost:3307/sistemacerrajeria
+#   db.usuario=root
+#   db.clave=cerrajeria
+#
+# El pipeline (azure-pipelines.yml) usa este mismo archivo para las pruebas
+# de integracion.
+
+services:
+  db:
+    image: mariadb:10.11
+    container_name: cerrajeria-db
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_CLAVE:-cerrajeria}
+      TZ: America/Mazatlan
+    ports:
+      - "${DB_PUERTO:-3307}:3306"
+    volumes:
+      # Se ejecutan en orden alfabetico solo la primera vez (base vacia)
+      - ./sql/sistemacerrajeria.sql:/docker-entrypoint-initdb.d/01-estructura.sql:ro
+      - ./sql/datos_ejemplo.sql:/docker-entrypoint-initdb.d/02-datos-ejemplo.sql:ro
+      - datos:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 20s
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  datos:

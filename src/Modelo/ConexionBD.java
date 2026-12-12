@@ -35,6 +35,14 @@ public class ConexionBD {
                 }
             }
         }
+        // Permite cambiar la conexion sin tocar el archivo, por ejemplo en las
+        // pruebas automaticas: java -Ddb.url=... -Ddb.usuario=... -Ddb.clave=...
+        for (String clave : new String[]{"db.url", "db.usuario", "db.clave"}) {
+            String valor = System.getProperty(clave);
+            if (valor != null) {
+                p.setProperty(clave, valor);
+            }
+        }
         return p;
     }
 
