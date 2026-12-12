@@ -17,7 +17,6 @@
 services:
   db:
     image: mariadb:10.11
-    container_name: cerrajeria-db
     environment:
       MARIADB_ROOT_PASSWORD: ${DB_CLAVE:-cerrajeria}
       TZ: America/Mazatlan

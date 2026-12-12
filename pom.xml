@@ -12,6 +12,9 @@
                                con todas las librerias incluidas)
     mvn verify -Pintegracion   ademas corre las pruebas contra MariaDB
                                (levantarla antes con: docker compose up -d)
+
+  Sin Maven instalado se usa el Maven Wrapper: mvnw.cmd verify (Windows)
+  o ./mvnw verify (Linux/Mac).
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -38,7 +41,8 @@
 
         <!-- Base de datos para las pruebas de integracion (la de docker-compose.yml).
              Usa el puerto 3307 para no tocar nunca la base de XAMPP (3306). -->
-        <it.db.url>jdbc:mysql://localhost:3307/sistemacerrajeria?useSSL=false&amp;allowPublicKeyRetrieval=true</it.db.url>
+        <it.db.puerto>3307</it.db.puerto>
+        <it.db.url>jdbc:mysql://localhost:${it.db.puerto}/sistemacerrajeria?useSSL=false&amp;allowPublicKeyRetrieval=true</it.db.url>
         <it.db.usuario>root</it.db.usuario>
         <it.db.clave>cerrajeria</it.db.clave>
     </properties>

@@ -70,9 +70,9 @@ Se usa en producción en la cerrajería. Cada cambio pasa por integración conti
 | Excel | Apache POI |
 | Gráficas | JFreeChart |
 | Otros | JCalendar, SwingX |
-| Construcción | Maven (el proyecto de NetBeans sigue funcionando) |
+| Construcción | Maven con Maven Wrapper (el proyecto de NetBeans sigue funcionando) |
 | Pruebas | JUnit 5, JaCoCo (cobertura) |
-| Integración continua | GitHub Actions y Azure Pipelines |
+| Integración continua | GitHub Actions y Azure Pipelines (agente self-hosted) |
 | Contenedores | Docker Compose (MariaDB para desarrollo y pruebas) |
 
 ## Arquitectura
@@ -96,11 +96,11 @@ sql/             Estructura de la base y scripts de actualización
 
 ## Integración continua y pruebas
 
-Cada push ejecuta el workflow de GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml). El mismo proceso está definido para Azure Pipelines en [`azure-pipelines.yml`](azure-pipelines.yml).
+Cada push ejecuta el workflow de GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml). El mismo proceso corre en Azure Pipelines ([`azure-pipelines.yml`](azure-pipelines.yml)) sobre un agente propio (self-hosted) en Windows.
 
 ```
 push
-  └─ GitHub Actions / Azure Pipelines (Ubuntu)
+  └─ GitHub Actions (Ubuntu) / Azure Pipelines (agente propio en Windows)
        ├─ docker compose up        MariaDB con la estructura y los datos de ejemplo
        ├─ mvn verify -Pintegracion
        │    ├─ compila para Java 8
@@ -119,12 +119,12 @@ Las pruebas de integración revisan lo más delicado del sistema:
 
 ### Correrlo en tu equipo
 
-Requisitos: JDK 17 o superior, Maven y Docker Desktop.
+Requisitos: JDK 17 o superior y Docker Desktop. Maven no hace falta: el proyecto trae el Maven Wrapper (`mvnw.cmd` en Windows, `./mvnw` en Linux/Mac).
 
 ```bash
-mvn verify                    # compila, pruebas unitarias y genera el .jar
+mvnw verify                   # compila, pruebas unitarias y genera el .jar
 docker compose up -d          # MariaDB en el puerto 3307 con datos de ejemplo
-mvn verify -Pintegracion      # además, las pruebas contra esa base
+mvnw verify -Pintegracion     # además, las pruebas contra esa base
 docker compose down           # apagar la base
 ```
 

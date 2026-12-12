@@ -1,11 +1,18 @@
 # Integracion continua del sistema de ventas (Azure Pipelines)
 #
+# Corre en un agente propio (self-hosted) en Windows, del pool "Default".
+# Esa computadora necesita:
+#   - JDK 17 o superior, con la variable JAVA_HOME apuntando a el
+#   - Docker Desktop abierto
+# Maven no hace falta: se usa el Maven Wrapper (mvnw.cmd).
+#
 # En cada push o pull request a main:
-#   1. Levanta MariaDB con docker compose (la misma base que en desarrollo).
-#   2. Compila con Maven, corre las pruebas unitarias y las de integracion.
-#   3. Publica los resultados de las pruebas y la cobertura de codigo.
-#   4. Publica el paquete listo para instalar en la cerrajeria:
-#      el .jar ejecutable, config.properties y los scripts SQL.
+#   1. Levanta una MariaDB solo para el pipeline (docker compose, puerto 3308,
+#      separada de la de desarrollo).
+#   2. Compila con Maven y corre las pruebas unitarias y de integracion.
+#   3. Publica los resultados en la pestana "Tests" de la ejecucion.
+#   4. Publica el paquete de instalacion (.jar, config.properties y scripts
+#      SQL) y el reporte de cobertura como artefactos.
 
 name: $(Date:yyyyMMdd)$(Rev:.r)
 
@@ -20,66 +27,55 @@ pr:
       - main
 
 pool:
-  vmImage: ubuntu-latest
+  name: Default
 
 variables:
-  MAVEN_CACHE_FOLDER: $(Pipeline.Workspace)/.m2/repository
-  MAVEN_OPTS: -Dmaven.repo.local=$(MAVEN_CACHE_FOLDER)
+  # docker compose lee estas variables: nombre propio y otro puerto para no
+  # chocar con la base que uses para desarrollar (3307)
+  COMPOSE_PROJECT_NAME: cerrajeria-ci
+  DB_PUERTO: '3308'
 
-stages:
-  - stage: CI
-    displayName: Compilar y probar
-    jobs:
-      - job: Build
-        displayName: Maven + pruebas
-        steps:
-          - task: Cache@2
-            displayName: Cache de dependencias de Maven
-            inputs:
-              key: 'maven | "$(Agent.OS)" | pom.xml'
-              restoreKeys: |
-                maven | "$(Agent.OS)"
-              path: $(MAVEN_CACHE_FOLDER)
+steps:
+  - script: docker compose up -d --wait --wait-timeout 180
+    displayName: Levantar MariaDB (docker compose)
 
-          - script: docker compose up -d --wait --wait-timeout 180
-            displayName: Levantar MariaDB (docker compose)
+  - script: mvnw.cmd -B -ntp verify -Pintegracion -Dit.db.puerto=$(DB_PUERTO)
+    displayName: Compilar y correr pruebas unitarias y de integracion
 
-          - task: Maven@4
-            displayName: Compilar y correr pruebas unitarias y de integracion
-            inputs:
-              mavenPomFile: pom.xml
-              goals: verify
-              options: -B -ntp -Pintegracion
-              mavenOptions: $(MAVEN_OPTS)
-              javaHomeOption: JDKVersion
-              jdkVersionOption: '1.17'
-              publishJUnitResults: true
-              testResultsFiles: '**/TEST-*.xml'
-              testRunTitle: Pruebas del sistema de ventas
+  - task: PublishTestResults@2
+    displayName: Publicar resultados de pruebas
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: '**/TEST-*.xml'
+      searchFolder: $(System.DefaultWorkingDirectory)/target
+      mergeTestResults: true
+      testRunTitle: Pruebas del sistema de ventas
 
-          - task: PublishCodeCoverageResults@2
-            displayName: Publicar cobertura (JaCoCo)
-            inputs:
-              summaryFileLocation: $(System.DefaultWorkingDirectory)/target/site/jacoco/jacoco.xml
+  - script: docker compose logs db
+    displayName: Bitacora de MariaDB (solo si algo fallo)
+    condition: failed()
 
-          - script: docker compose logs db
-            displayName: Bitacora de MariaDB (solo si algo fallo)
-            condition: failed()
+  - script: docker compose down -v
+    displayName: Apagar MariaDB
+    condition: always()
 
-          - script: docker compose down -v
-            displayName: Apagar MariaDB
-            condition: always()
+  - task: PowerShell@2
+    displayName: Armar paquete de instalacion
+    inputs:
+      targetType: inline
+      script: |
+        $destino = "$(Build.ArtifactStagingDirectory)\instalador"
+        New-Item -ItemType Directory -Force -Path "$destino\sql" | Out-Null
+        Copy-Item target\sistema-ventas-cerrajeria.jar, config.properties -Destination $destino
+        Copy-Item sql\*.sql -Destination "$destino\sql"
+        Get-ChildItem -Recurse $destino | Select-Object Name, Length
 
-          - script: |
-              set -e
-              destino="$(Build.ArtifactStagingDirectory)/instalador"
-              mkdir -p "$destino/sql"
-              cp target/sistema-ventas-cerrajeria.jar "$destino/"
-              cp config.properties "$destino/"
-              cp sql/*.sql "$destino/sql/"
-              ls -la "$destino"
-            displayName: Armar paquete de instalacion
+  - publish: $(Build.ArtifactStagingDirectory)/instalador
+    artifact: instalador-cerrajeria
+    displayName: Publicar paquete de instalacion
 
-          - publish: $(Build.ArtifactStagingDirectory)/instalador
-            artifact: instalador-cerrajeria
-            displayName: Publicar paquete de instalacion
+  - publish: target/site/jacoco
+    artifact: cobertura
+    displayName: Publicar reporte de cobertura
+    condition: succeededOrFailed()
