@@ -1,6 +1,10 @@
 # Sistema de ventas para cerrajería
 
+[![CI](https://github.com/ImEddyTsu/sistema-ventas-cerrajeria/actions/workflows/ci.yml/badge.svg)](https://github.com/ImEddyTsu/sistema-ventas-cerrajeria/actions/workflows/ci.yml)
+
 Aplicación de escritorio para administrar una cerrajería: punto de venta, inventario, servicios a domicilio, cobranza, corte de caja y reportes. Está hecha en **Java (Swing)** con **MySQL/MariaDB**.
+
+Se usa en producción en la cerrajería. Cada cambio pasa por integración continua (**GitHub Actions**, con un pipeline equivalente para **Azure Pipelines**) que compila con **Maven**, corre pruebas unitarias y de integración contra **MariaDB en Docker**, y genera el paquete de instalación. Detalles en [Integración continua y pruebas](#integración-continua-y-pruebas).
 
 ![Nueva venta](docs/capturas/nueva-venta.png)
 
@@ -66,6 +70,10 @@ Aplicación de escritorio para administrar una cerrajería: punto de venta, inve
 | Excel | Apache POI |
 | Gráficas | JFreeChart |
 | Otros | JCalendar, SwingX |
+| Construcción | Maven (el proyecto de NetBeans sigue funcionando) |
+| Pruebas | JUnit 5, JaCoCo (cobertura) |
+| Integración continua | GitHub Actions y Azure Pipelines |
+| Contenedores | Docker Compose (MariaDB para desarrollo y pruebas) |
 
 ## Arquitectura
 
@@ -86,6 +94,44 @@ sql/             Estructura de la base y scripts de actualización
 - Consultas con `PreparedStatement` y `try-with-resources`.
 - El diseño se aplica al iniciar la ventana, sin modificar el código generado por NetBeans.
 
+## Integración continua y pruebas
+
+Cada push ejecuta el workflow de GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml). El mismo proceso está definido para Azure Pipelines en [`azure-pipelines.yml`](azure-pipelines.yml).
+
+```
+push
+  └─ GitHub Actions / Azure Pipelines (Ubuntu)
+       ├─ docker compose up        MariaDB con la estructura y los datos de ejemplo
+       ├─ mvn verify -Pintegracion
+       │    ├─ compila para Java 8
+       │    ├─ pruebas unitarias       IVA, comisiones, contraseñas, pagos, redondeo
+       │    └─ pruebas de integración  ventas, crédito, abonos y cancelaciones contra MariaDB
+       ├─ publica el resumen de pruebas y la cobertura (JaCoCo)
+       └─ publica el paquete de instalación: .jar + config.properties + sql/
+```
+
+Las pruebas de integración revisan lo más delicado del sistema:
+
+- Una venta sin stock suficiente **no guarda nada** (rollback de la transacción).
+- Una venta pagada descuenta el stock y guarda detalle, costo y pagos.
+- Un pago parcial deja la venta a crédito, y los abonos la liquidan.
+- Cancelar una venta regresa el inventario y no se puede cancelar dos veces.
+
+### Correrlo en tu equipo
+
+Requisitos: JDK 17 o superior, Maven y Docker Desktop.
+
+```bash
+mvn verify                    # compila, pruebas unitarias y genera el .jar
+docker compose up -d          # MariaDB en el puerto 3307 con datos de ejemplo
+mvn verify -Pintegracion      # además, las pruebas contra esa base
+docker compose down           # apagar la base
+```
+
+- El ejecutable queda en `target/sistema-ventas-cerrajeria.jar` y ya incluye todas las librerías: para instalarlo basta copiarlo junto con `config.properties`.
+- Las pruebas de integración usan la base de Docker (puerto 3307), **nunca la de XAMPP** (3306).
+- El reporte de cobertura queda en `target/site/jacoco/index.html`.
+
 ## Instalación
 
 1. Instala **XAMPP** (MySQL/MariaDB) y **NetBeans** con JDK 8 o superior.
@@ -97,7 +143,9 @@ sql/             Estructura de la base y scripts de actualización
    ```
    mysql -u root < sql/datos_ejemplo.sql
    ```
-4. Revisa `config.properties` (usuario y contraseña de MySQL, stock mínimo y carpeta de comprobantes).
+4. Revisa `config.properties` (usuario y contraseña de MySQL, stock mínimo y carpeta de comprobantes). Los datos de conexión también se pueden pasar al ejecutar, sin tocar el archivo: `java -Ddb.url=... -Ddb.usuario=... -Ddb.clave=... -jar sistema-ventas-cerrajeria.jar`.
+
+   > **Con Docker en lugar de XAMPP:** `docker compose up -d` crea la base con datos de ejemplo. En `config.properties` usa `db.url=jdbc:mysql://localhost:3307/sistemacerrajeria` y `db.clave=cerrajeria`.
 5. Abre el proyecto en NetBeans y ejecútalo. Las librerías vienen en `librerias/`.
 
 **Usuario inicial:** `admin` · **Contraseña:** `admin123`. Cámbiala desde el menú lateral, opción *Contraseña*.
