@@ -1,0 +1,6 @@
+# Finales de linea: los scripts de Windows con CRLF y los de Linux con LF,
+# sin importar en que sistema se haga el checkout (agentes de CI incluidos).
+*.cmd text eol=crlf
+*.bat text eol=crlf
+mvnw  text eol=lf
+*.sh  text eol=lf
