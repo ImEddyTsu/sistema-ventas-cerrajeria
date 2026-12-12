@@ -72,7 +72,7 @@ Se usa en producción en la cerrajería. Cada cambio pasa por integración conti
 | Otros | JCalendar, SwingX |
 | Construcción | Maven con Maven Wrapper (el proyecto de NetBeans sigue funcionando) |
 | Pruebas | JUnit 5, JaCoCo (cobertura) |
-| Integración continua | GitHub Actions y Azure Pipelines (agente self-hosted) |
+| Integración continua | GitHub Actions (y pipeline equivalente para Azure Pipelines) |
 | Contenedores | Docker Compose (MariaDB para desarrollo y pruebas) |
 
 ## Arquitectura
@@ -96,11 +96,11 @@ sql/             Estructura de la base y scripts de actualización
 
 ## Integración continua y pruebas
 
-Cada push ejecuta el workflow de GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml). El mismo proceso corre en Azure Pipelines ([`azure-pipelines.yml`](azure-pipelines.yml)) sobre un agente propio (self-hosted) en Windows.
+Cada push ejecuta el workflow de GitHub Actions [`.github/workflows/ci.yml`](.github/workflows/ci.yml). El mismo proceso está definido para Azure Pipelines en [`azure-pipelines.yml`](azure-pipelines.yml), preparado para un agente propio (self-hosted) en Windows.
 
 ```
 push
-  └─ GitHub Actions (Ubuntu) / Azure Pipelines (agente propio en Windows)
+  └─ GitHub Actions (Ubuntu)
        ├─ docker compose up        MariaDB con la estructura y los datos de ejemplo
        ├─ mvn verify -Pintegracion
        │    ├─ compila para Java 8
